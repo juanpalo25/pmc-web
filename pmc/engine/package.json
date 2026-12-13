@@ -1,0 +1,10 @@
+{
+  "name": "pmc-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runner Node del motor Calculo_PMC.js (kit del jefe). Caja negra hasta Fase 5.",
+  "main": "run_engine.js",
+  "scripts": {
+    "run": "node run_engine.js"
+  }
+}
