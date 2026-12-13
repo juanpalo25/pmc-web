@@ -68,28 +68,6 @@ HOJAS: dict[str, int] = {
 
 EXCEL_EPOCH = dt.datetime(1899, 12, 30)
 
-# Mapeo de la hoja Configuracion → clave + (opcional) castear a número.
-CONFIG_CLAVES = {
-    "Mes PMC": "mes_pmc",
-    "Corte de stock": "corte_stock",
-    "Inicio transicion": "inicio_transicion",
-    "Dias verificacion": "verificacion_dias",
-    "Dias AEP": "despacho_dias_aep",
-    "Dias Interior": "despacho_dias_interior",
-    "Tolerancia unidades": "tolerancia_unidades",
-    "Tolerancia pesos": "tolerancia_pesos",
-    "Deposito 1": "deposito_1",
-    "Deposito 2": "deposito_2",
-    "Plazo mediana compania": "lead_time_default_dias",
-    "Corte ventas": "corte_ventas",
-    "Aplicar ritmo de ventas": "aplicar_ritmo_ventas",
-    "Alerta desvio unidades": "umbral_desvio_unidades",
-    "Alerta desvio facturacion": "umbral_desvio_facturacion",
-    "Minimo dias ventas": "dias_min_seguimiento",
-    "Alerta meses baja rotacion": "baja_rot_meses_inventario",
-}
-
-
 # ---------------------------------------------------------------------------
 # Lectura de Excel (idéntica al POC: openpyxl desde la fila 7, col B)
 # ---------------------------------------------------------------------------
@@ -255,15 +233,18 @@ def _clear(conn: sqlite3.Connection, tablas: Iterable[str]) -> None:
 
 
 def importar_configuracion(conn: sqlite3.Connection, rows: list[list[Any]]) -> int:
-    """Configuracion (clave/valor) → param nivel=total. Claves no reconocidas se guardan tal cual."""
+    """Configuracion (clave/valor) → param nivel=total.
+
+    IMPORTANTE: la `clave` queda con el texto literal del kit ('Mes PMC', 'Dias AEP',
+    'Deposito 1', ...). El motor las lee así desde el JSON, por paridad.
+    """
     conn.execute("DELETE FROM param WHERE nivel = 'total';")
     n = 0
     for r in rows:
-        clave_src = _s(r[0])
-        if not clave_src:
+        clave = _s(r[0])
+        if not clave:
             continue
         valor = r[1] if len(r) > 1 else None
-        clave = CONFIG_CLAVES.get(clave_src, clave_src)
         conn.execute(
             """
             INSERT INTO param (clave, nivel, nivel_valor, valor)
@@ -277,14 +258,20 @@ def importar_configuracion(conn: sqlite3.Connection, rows: list[list[Any]]) -> i
 
 
 def importar_rubros(conn: sqlite3.Connection, rows: list[list[Any]], resolver: Resolver) -> int:
-    """Rubros: nombre, meses, base, max, top10. Un param por clave × rubro."""
+    """Rubros: nombre, meses, base, max, top10. Un param por clave × rubro.
+
+    Guarda el nombre tal cual del kit ('Cosmética', 'Juguetería', ...) en `rubro.nombre`,
+    porque es el texto que el motor consume en Rubros/Productos/Forecast.
+    """
     conn.execute("DELETE FROM param WHERE nivel = 'rubro';")
     n = 0
     for r in rows:
-        rubro = resolver.rubro(r[0])
+        nombre_kit = _s(r[0])
+        rubro = resolver.rubro(nombre_kit)
         if not rubro:
-            print(f"  [rubros] sin mapeo: {r[0]!r} — se omite", file=sys.stderr)
+            print(f"  [rubros] sin mapeo: {nombre_kit!r} - se omite", file=sys.stderr)
             continue
+        conn.execute("UPDATE rubro SET nombre = ? WHERE codigo = ?;", (nombre_kit, rubro))
         meses = _n(r[1])
         base = _i(r[2])
         maximo = _i(r[3])
@@ -322,7 +309,7 @@ def importar_proveedores(conn: sqlite3.Connection, rows: list[list[Any]], resolv
                 proveedor_codigo, plazo_dias, verificacion_dias, pago_terms, pago_metodo, override_app
             ) VALUES (?, ?, ?, ?, ?, 1);
             """,
-            (cod, _i(r[1]), _i(r[2]), _s(r[3]) or None, _s(r[4]) or None),
+            (cod, _n(r[1]), _n(r[2]), _s(r[3]) or None, _s(r[4]) or None),
         )
         n += 1
     return n
@@ -359,7 +346,8 @@ def importar_productos(conn: sqlite3.Connection, rows: list[list[Any]], resolver
             continue
         prov = resolver.proveedor(r[2])
         marca = resolver.marca(r[3], prov)
-        modalidad_txt = _s(r[4]).upper()
+        modalidad_kit = _s(r[4])  # texto literal del Excel (preserva tildes/mayúsculas)
+        modalidad_txt = modalidad_kit.upper()
         activo = _si(r[5])
         costo = _n(r[6])
         if costo is None:
@@ -376,10 +364,10 @@ def importar_productos(conn: sqlite3.Connection, rows: list[list[Any]], resolver
             """
             INSERT INTO producto (
                 sku, rubro_codigo, proveedor_codigo, marca_codigo,
-                modalidad, activo, costo, fecha_alta, peso_sku_nuevo
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+                modalidad, modalidad_kit, activo, costo, fecha_alta, peso_sku_nuevo
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
-            (sku, rubro, prov, marca, modalidad, activo, costo, fecha_alta, peso_sku_nuevo),
+            (sku, rubro, prov, marca, modalidad, modalidad_kit, activo, costo, fecha_alta, peso_sku_nuevo),
         )
         n += 1
     if sin_rubro:
@@ -412,13 +400,14 @@ def importar_pendientes(
         conn.execute(
             """
             INSERT INTO oc_linea (
-                oc, sku, destino, fecha_oc, fecha_verificacion, fecha_reestimada,
+                oc, sku, destino, fecha_oc, fecha_verificacion, fecha_dep, fecha_reestimada,
                 cantidad_pedida, cantidad_verificada, pendiente, costo,
                 rubro_codigo, proveedor_codigo, confirmar, estado, origen, ultima_carga_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'migracion_pendientes', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'migracion_pendientes', ?)
             ON CONFLICT(oc, sku, destino) DO UPDATE SET
                 fecha_oc = excluded.fecha_oc,
                 fecha_verificacion = excluded.fecha_verificacion,
+                fecha_dep = excluded.fecha_dep,
                 fecha_reestimada = excluded.fecha_reestimada,
                 cantidad_pedida = excluded.cantidad_pedida,
                 cantidad_verificada = excluded.cantidad_verificada,
@@ -431,9 +420,10 @@ def importar_pendientes(
             """,
             (
                 oc, sku, destino,
-                _i(r[2]),     # fecha emision
-                _i(r[8]),     # fecha verificacion
-                _i(r[10]),    # eta reestimada
+                _i(r[2]),     # fecha emision (r[2])
+                _i(r[8]),     # fecha verificacion (r[8] = vd)
+                _i(r[6]),     # fecha dep (r[6])
+                _i(r[10]),    # eta reestimada (r[10])
                 ordered, verified, pendiente, None,
                 rubro, prov, confirmar, estado, carga_id,
             ),
@@ -462,10 +452,23 @@ def importar_forecast(conn: sqlite3.Connection, rows: list[list[Any]], resolver:
         importe = _n(r[4]) or 0
         conn.execute(
             """
-            INSERT OR REPLACE INTO forecast (version, mes, local_codigo, rubro_codigo, unidades, importe)
-            VALUES (?, ?, ?, ?, ?, ?);
+            INSERT OR REPLACE INTO forecast (
+                version, mes, local_codigo, rubro_codigo, unidades, importe,
+                override_unidades, override_importe, share_unidades, share_importe,
+                apertura_u_compra, apertura_u_consigna, apertura_v_compra, apertura_v_consigna
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """,
-            (version, mes, local, rubro, unidades, importe),
+            (
+                version, mes, local, rubro, unidades, importe,
+                _n(r[5]) if len(r) > 5 else None,
+                _n(r[6]) if len(r) > 6 else None,
+                _n(r[7]) if len(r) > 7 else None,
+                _n(r[8]) if len(r) > 8 else None,
+                _n(r[9]) if len(r) > 9 else None,
+                _n(r[10]) if len(r) > 10 else None,
+                _n(r[11]) if len(r) > 11 else None,
+                _n(r[12]) if len(r) > 12 else None,
+            ),
         )
         n += 1
     return n
