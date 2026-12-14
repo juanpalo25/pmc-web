@@ -20,19 +20,17 @@ class Settings:
 
     @property
     def entrada(self) -> Path | None:
+        """Carpeta inmutable con todos los archivos subidos (ningún equipo mueve nada)."""
         return (self.onedrive_pmc / "Entrada") if self.onedrive_pmc else None
-
-    @property
-    def procesados(self) -> Path | None:
-        return (self.onedrive_pmc / "Procesados") if self.onedrive_pmc else None
-
-    @property
-    def rechazados(self) -> Path | None:
-        return (self.onedrive_pmc / "Rechazados") if self.onedrive_pmc else None
 
     @property
     def config_dir(self) -> Path | None:
         return (self.onedrive_pmc / "Config") if self.onedrive_pmc else None
+
+    @property
+    def cambios(self) -> Path | None:
+        """Eventos append-only de parámetros y listas compartidos entre equipos."""
+        return (self.onedrive_pmc / "Config" / "cambios") if self.onedrive_pmc else None
 
 
 def _as_path(value: str | None) -> Path | None:
