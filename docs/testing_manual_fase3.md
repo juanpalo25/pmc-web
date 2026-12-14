@@ -55,6 +55,49 @@ Se abre en `http://localhost:8501`.
 - Si una página tarda > 2 s en cargar, abrir DevTools → Network y mirar si
   Streamlit está re-ejecutando toda la base (`cache_resource` debería estar activo).
 
+## Chunk B — Parámetros, Historial, Corridas
+
+### Parámetros
+
+- [ ] Sidebar muestra el usuario actual.
+- [ ] Tab **Cobertura**:
+  - [ ] Guardar con rubro/proveedor/meses crea un evento en `PMC/Config/cambios/`.
+  - [ ] La tabla se actualiza inmediatamente con el nuevo valor.
+  - [ ] Eliminar hace la baja (el par desaparece de la tabla).
+- [ ] Tab **Proveedores**:
+  - [ ] El buscador filtra por nombre.
+  - [ ] Guardar plazo/verif en hábiles + pago genera el evento y actualiza la fila (columna `override_app` → 1).
+- [ ] Tab **Presupuesto**:
+  - [ ] Guardar con (mes, rubro, monto) crea entrada con estado `CARGADO`.
+  - [ ] Eliminar borra la combinación (mes, rubro).
+- [ ] Tab **Esenciales**:
+  - [ ] Guardar con (SKU, local, mínimo) inserta la fila.
+  - [ ] Si dejás vacío el SKU, los botones quedan deshabilitados.
+- [ ] Tab **FMG mínimos (SKU)**:
+  - [ ] Si no hay versiones de FMG cargadas, muestra el error del handler y no rompe.
+- [ ] Tab **Marcas sin reposición**:
+  - [ ] El buscador filtra.
+  - [ ] Guardar con activa=False desactiva el bloqueo.
+- [ ] Cualquier error del handler (FK, etc.) aparece como `st.error`.
+
+### Historial
+
+- [ ] Tabla muestra los eventos más recientes primero.
+- [ ] Filtro por usuario funciona.
+- [ ] Filtro por tabla funciona.
+- [ ] Download CSV incluye todas las columnas visibles.
+
+### Corridas
+
+- [ ] Botón **Correr PMC** sin overrides ejecuta el pipeline y crea una nueva corrida.
+  - [ ] Si el motor falla, aparece un `st.error` con el mensaje (sin romper la app).
+- [ ] Con overrides numéricos, se usan como `Mes PMC`/`Corte de stock`.
+- [ ] Con overrides no numéricos, se muestra error de validación antes de correr.
+- [ ] Tabla de corridas muestra Líneas PMC y flag Referencia.
+- [ ] Al marcar/desmarcar Referencia, el flag se persiste y la tabla se refresca.
+- [ ] Comparador de corridas muestra 3 métricas con delta en $, unidades y líneas.
+- [ ] Si elegís la misma corrida en A y B, muestra "elegí dos distintas".
+
 ## Issues conocidos
 
 - Al editar `.env` hay que reiniciar Streamlit (no re-lee automáticamente).

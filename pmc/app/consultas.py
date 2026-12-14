@@ -6,6 +6,7 @@ los tests se montan sobre estas funciones (son determinísticas y no dependen de
 from __future__ import annotations
 
 import datetime as dt
+import json
 import sqlite3
 from typing import Any
 
@@ -161,4 +162,164 @@ def resumen_calidad(conn: sqlite3.Connection) -> dict[str, int]:
         "oc_no_informadas": len(oc_no_informadas(conn)),
         "oc_confirmar": len(oc_confirmar_sin_reestimada(conn)),
         "familias_sin_sku": len(familias_sin_sku(conn)),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Página Parámetros
+# ---------------------------------------------------------------------------
+
+
+def cobertura_lista(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT rubro_codigo, proveedor_codigo, meses FROM cobertura_rubro_prov "
+        "ORDER BY rubro_codigo, proveedor_codigo;"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def proveedores_lista(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT p.codigo AS proveedor,
+               c.plazo_dias, c.verificacion_dias,
+               c.plazo_habiles, c.verificacion_habiles,
+               c.pago_terms, c.pago_metodo, c.override_app
+        FROM proveedor p
+        LEFT JOIN param_proveedor_cond c ON c.proveedor_codigo = p.codigo
+        ORDER BY p.codigo;
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def presupuesto_lista(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT mes, rubro_codigo, monto, estado FROM presupuesto "
+        "ORDER BY mes DESC, rubro_codigo;"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def esenciales_lista(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT sku, local_codigo, minimo, desde, hasta FROM esenciales "
+        "ORDER BY sku, local_codigo;"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def rubros_codigos(conn: sqlite3.Connection) -> list[str]:
+    return [r["codigo"] for r in conn.execute(
+        "SELECT codigo FROM rubro WHERE incluido_pmc = 1 ORDER BY codigo;"
+    )]
+
+
+def locales_codigos(conn: sqlite3.Connection) -> list[str]:
+    return [r["codigo"] for r in conn.execute(
+        "SELECT codigo FROM local WHERE incluido_pmc = 1 AND tipo = 'local' ORDER BY codigo;"
+    )]
+
+
+def proveedores_codigos(conn: sqlite3.Connection) -> list[str]:
+    return [r["codigo"] for r in conn.execute("SELECT codigo FROM proveedor ORDER BY codigo;")]
+
+
+def params_nivel_total(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        "SELECT clave, valor, updated_at FROM param WHERE nivel = 'total' ORDER BY clave;"
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["valor_decoded"] = json.loads(d["valor"]) if d["valor"] else None
+        except (TypeError, ValueError):
+            d["valor_decoded"] = d["valor"]
+        out.append(d)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Página Historial
+# ---------------------------------------------------------------------------
+
+
+def cambio_log(conn: sqlite3.Connection, usuario: str | None = None,
+               tabla: str | None = None, limite: int = 500) -> list[dict]:
+    sql = [
+        "SELECT id, archivo, tabla, accion, clave_json, valores_json, usuario,"
+        " ts_evento, ts_aplicado FROM cambio_log WHERE 1=1"
+    ]
+    args: list = []
+    if usuario:
+        sql.append(" AND usuario = ?")
+        args.append(usuario)
+    if tabla:
+        sql.append(" AND tabla = ?")
+        args.append(tabla)
+    sql.append(f" ORDER BY ts_evento DESC LIMIT {int(limite)};")
+    rows = conn.execute("".join(sql), args).fetchall()
+    return [dict(r) for r in rows]
+
+
+# ---------------------------------------------------------------------------
+# Página Corridas
+# ---------------------------------------------------------------------------
+
+
+def corridas_lista(conn: sqlite3.Connection) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT c.id, c.mes_pmc, c.fecha_corte, c.inicio, c.fin, c.estado,
+               c.es_referencia, c.nota,
+               COALESCE((SELECT COUNT(*) FROM resultado r WHERE r.corrida_id = c.id AND r.bloque='PMC'), 0) AS lineas_pmc
+        FROM corrida c ORDER BY c.id DESC LIMIT 200;
+        """
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def totales_corrida(conn: sqlite3.Connection, corrida_id: int) -> dict:
+    """Sumatoria por bloque PMC: monto $ y unidades totales."""
+    monto = 0.0
+    unidades = 0
+    for r in conn.execute(
+        "SELECT valores_json FROM resultado WHERE corrida_id = ? AND bloque = 'PMC';",
+        (corrida_id,),
+    ):
+        fila = json.loads(r["valores_json"])
+        # Shape: [supplier, brand, cost, units, issue, dep, terms, method, rubric, id, mode, tramo, source]
+        if len(fila) >= 4:
+            try:
+                monto += float(fila[2] or 0) * float(fila[3] or 0)
+                unidades += int(float(fila[3] or 0))
+            except (TypeError, ValueError):
+                continue
+    lineas = conn.execute(
+        "SELECT COUNT(*) FROM resultado WHERE corrida_id = ? AND bloque = 'PMC';",
+        (corrida_id,),
+    ).fetchone()[0]
+    return {"monto": monto, "unidades": unidades, "lineas": lineas}
+
+
+def marcar_referencia(conn: sqlite3.Connection, corrida_id: int, es_referencia: bool) -> None:
+    conn.execute(
+        "UPDATE corrida SET es_referencia = ? WHERE id = ?;",
+        (1 if es_referencia else 0, corrida_id),
+    )
+    conn.commit()
+
+
+def comparar_corridas(conn: sqlite3.Connection,
+                      corrida_a: int, corrida_b: int) -> dict:
+    """Delta entre dos corridas sobre los totales de PMC."""
+    a = totales_corrida(conn, corrida_a)
+    b = totales_corrida(conn, corrida_b)
+    return {
+        "a": {"id": corrida_a, **a},
+        "b": {"id": corrida_b, **b},
+        "delta_monto": b["monto"] - a["monto"],
+        "delta_unidades": b["unidades"] - a["unidades"],
+        "delta_lineas": b["lineas"] - a["lineas"],
     }
