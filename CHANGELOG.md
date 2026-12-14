@@ -1,6 +1,35 @@
 # Changelog
 
-## [Unreleased] — Fase 1 (Paridad)
+## [Unreleased] — Fase 2 (Ingestor y eventos)
+
+### Agregado
+- `pmc/ingest/detectar.py`: regex con sufijo `vN`, 11 prefijos canónicos, dedupe por
+  hash + tipo contra `carga` local de cada PC.
+- `pmc/ingest/lectores/`: 9 lectores reales (stock_bod, stock_pmc, ventas, emitidos,
+  forecast, fmg, kpi_lead_time, kpi_buffer, presupuesto) + 2 stubs (niveles_fmg,
+  plazos_pago).
+- `pmc/ingest/cargar.py`: Resolver con cache y cargador por tipo. Regla **OC "no
+  informada"** (§3.3): al cargar emitidos, las OC con emisión ∈ [H_min, C] que no
+  vinieron pasan a `no_informada`.
+- `pmc/ingest/eventos.py`: aplica eventos JSON de `PMC/Config/cambios/` (alta/baja/
+  modificación) a 9 tablas compartidas. Idempotente, orden por timestamp.
+- `pmc/ingest/ingestor.py`: orquestador `detectar → leer → cargar → eventos`.
+  CLI `python -m pmc.ingest`.
+- `pmc/ingest/rebuild.py`: reconstruye base desde `Entrada/` + `cambios/`.
+- `armar_entrada.py`: conversión hábiles → corridos para Proveedores
+  (`ceil(h × 7 / 5)`) y reparto de familias FMG X entre SKU asignados por venta 3m
+  (mayor resto, mínimo 1).
+- Esquemas 0006 (fmg_familia + fmg_familia_sku) y 0007 (eventos + plazos hábiles).
+
+### Cambiado
+- CLAUDE.md §3: correcciones tras validar con muestras — forecast desde fila 5,
+  fechas texto en emitidos, costos como texto en stock_bod.
+- `settings`: se removieron `procesados` y `rechazados`; se agregó `cambios`.
+
+### Tests
+80/80 verde. Incluye end-to-end `rebuild → correr_pmc → paridad OK contra el libro`.
+
+## Fase 1 (Paridad)
 
 ### Agregado
 - Migración `migracion/semilla_paridad.py`: carga Stock/OCEmitidas/VentasMes del

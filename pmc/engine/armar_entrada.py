@@ -131,20 +131,41 @@ def _hoja_rubros(conn: sqlite3.Connection) -> list[list[Any]]:
     return out
 
 
+def _habiles_a_corridos(habiles: float | None) -> int | None:
+    """Convierte días hábiles (L-V) a corridos: `ceil(h * 7 / 5)`.
+
+    Hasta la Fase 5 punto 3 el motor trabaja en días corridos. Esta función se usa al
+    emitir la hoja `Proveedores`: si hay `plazo_habiles` cargado, prevalece sobre el
+    valor histórico de `plazo_dias` (que viene del kit y ya está en corridos).
+    """
+    if habiles is None:
+        return None
+    import math
+    return math.ceil(float(habiles) * 7 / 5)
+
+
 def _hoja_proveedores(conn: sqlite3.Connection) -> list[list[Any]]:
-    """`[nombre, lead, verify, terms, method]`. Sale por rowid de param_proveedor_cond
-    (que preserva orden de inserción desde el Excel)."""
+    """`[nombre, lead, verify, terms, method]`. Sale por rowid de param_proveedor_cond.
+
+    Si el proveedor tiene `plazo_habiles` / `verificacion_habiles` cargados, se emiten
+    convertidos a corridos (ceil × 7 / 5). Caso contrario, se usa el valor histórico
+    `*_dias` que trae la migración del kit."""
     out: list[list[Any]] = []
     for r in conn.execute(
         """
-        SELECT proveedor_codigo, plazo_dias, verificacion_dias, pago_terms, pago_metodo
+        SELECT proveedor_codigo, plazo_dias, verificacion_dias, pago_terms, pago_metodo,
+               plazo_habiles, verificacion_habiles
         FROM param_proveedor_cond ORDER BY rowid;
         """
     ):
+        plazo_habiles = r["plazo_habiles"] if "plazo_habiles" in r.keys() else None
+        verif_habiles = r["verificacion_habiles"] if "verificacion_habiles" in r.keys() else None
+        plazo = _habiles_a_corridos(plazo_habiles) if plazo_habiles is not None else r["plazo_dias"]
+        verif = _habiles_a_corridos(verif_habiles) if verif_habiles is not None else r["verificacion_dias"]
         out.append([
             r["proveedor_codigo"],
-            _o_vacio(r["plazo_dias"]),
-            _o_vacio(r["verificacion_dias"]),
+            _o_vacio(plazo),
+            _o_vacio(verif),
             _o_vacio(r["pago_terms"]),
             _o_vacio(r["pago_metodo"]),
         ])
@@ -204,22 +225,153 @@ def _hoja_staging(conn: sqlite3.Connection, hoja: str) -> list[list[Any]]:
     return out
 
 
-def _hoja_fmg(conn: sqlite3.Connection) -> list[list[Any]]:
-    """`[sku, local, minimo, desde, hasta]` — del FMG migrado (versión 0)."""
+def _fmg_version_max(conn: sqlite3.Connection) -> int | None:
+    row = conn.execute("SELECT MAX(version) AS v FROM fmg;").fetchone()
+    v = row["v"] if row else None
+    if v is not None:
+        return int(v)
+    row = conn.execute("SELECT MAX(version) AS v FROM fmg_familia;").fetchone()
+    return int(row["v"]) if row and row["v"] is not None else None
+
+
+def _mes_corte_stock(conn: sqlite3.Connection, override_corte: int | None) -> int | None:
+    """AAAAMM del mes del corte de stock (desde param o override)."""
+    import datetime as dt
+    epoch = dt.datetime(1899, 12, 30).date()
+    serial = override_corte
+    if serial is None:
+        row = conn.execute(
+            "SELECT valor FROM param WHERE nivel='total' AND clave='Corte de stock';"
+        ).fetchone()
+        if not row:
+            return None
+        v = _desempacar_valor(row["valor"])
+        try:
+            serial = int(float(v))
+        except (TypeError, ValueError):
+            return None
+    try:
+        fecha = epoch + dt.timedelta(days=int(serial))
+    except (OverflowError, ValueError):
+        return None
+    return fecha.year * 100 + fecha.month
+
+
+def _mes_anterior(aaaamm: int) -> int:
+    anio, mes = divmod(aaaamm, 100)
+    if mes == 1:
+        return (anio - 1) * 100 + 12
+    return anio * 100 + (mes - 1)
+
+
+def _reparto_mayor_resto(total: int, pesos: list[float]) -> list[int]:
+    """Reparto proporcional con mayor resto. Si suma(pesos) = 0, reparto igualitario.
+    Al menos 1 por SKU si total ≥ len(pesos).
+    """
+    n = len(pesos)
+    if n == 0 or total <= 0:
+        return [0] * n
+    suma = sum(pesos)
+    if suma <= 0:
+        # reparto igualitario con mayor resto en los primeros
+        base = total // n
+        resto = total - base * n
+        return [base + (1 if i < resto else 0) for i in range(n)]
+    exact = [total * (w / suma) for w in pesos]
+    enteros = [int(e) for e in exact]
+    restos = [(exact[i] - enteros[i], i) for i in range(n)]
+    sobra = total - sum(enteros)
+    restos.sort(key=lambda x: (-x[0], x[1]))
+    for k in range(sobra):
+        enteros[restos[k][1]] += 1
+    # Garantizar mínimo 1 si total ≥ n (cada SKU asignado debe tener al menos 1
+    # unidad de mínimo para que la familia tenga sentido — ver CLAUDE.md §4b, punto 8).
+    if total >= n:
+        for i in range(n):
+            if enteros[i] == 0:
+                # tomamos 1 del mayor
+                j = enteros.index(max(enteros))
+                enteros[j] -= 1
+                enteros[i] += 1
+    return enteros
+
+
+def _hoja_fmg(conn: sqlite3.Connection, corte_override: int | None = None) -> list[list[Any]]:
+    """`[sku, local, minimo, desde, hasta]`.
+
+    - Toma la última versión de FMG (`MAX(version)`).
+    - Para cada **familia** con mínimo y SKU asignados (`fmg_familia_sku`), reparte el
+      mínimo entre sus SKU según la venta de los últimos 3 meses en ese local
+      (mayor resto, mínimo 1 si total ≥ cantidad de SKU asignados). Emite N filas SKU.
+    - Si una familia tiene mínimo pero NO tiene SKU asignados → se omite (va a quedar
+      visible en la pantalla Calidad de datos de Fase 3).
+    """
     out: list[list[Any]] = []
+    version = _fmg_version_max(conn)
+    if version is None:
+        return out
+
+    # 1) Filas SKU normales de la versión activa
     for r in conn.execute(
         """
         SELECT sku, local_codigo, minimo
-        FROM fmg WHERE version = 0 ORDER BY rowid;
-        """
+        FROM fmg WHERE version = ? ORDER BY rowid;
+        """,
+        (version,),
     ):
-        out.append([
-            r["sku"],
-            r["local_codigo"],
-            _o_vacio(r["minimo"]),
-            "",
-            "",
-        ])
+        out.append([r["sku"], r["local_codigo"], _o_vacio(r["minimo"]), "", ""])
+
+    # 2) Reparto de familias
+    familias = conn.execute(
+        """
+        SELECT local_codigo, familia, minimo FROM fmg_familia
+        WHERE version = ? AND minimo IS NOT NULL
+        ORDER BY local_codigo, familia;
+        """,
+        (version,),
+    ).fetchall()
+    if not familias:
+        return out
+
+    # Pre-cargo asignaciones por familia
+    asignaciones: dict[str, list[str]] = {}
+    for r in conn.execute("SELECT familia, sku FROM fmg_familia_sku;"):
+        asignaciones.setdefault(r["familia"], []).append(r["sku"])
+
+    # Mes del corte para ventana de 3 meses
+    mes_c = _mes_corte_stock(conn, corte_override)
+    tres_meses: list[int] = []
+    if mes_c is not None:
+        m = mes_c
+        for _ in range(3):
+            m = _mes_anterior(m)
+            tres_meses.append(m)
+
+    for fam in familias:
+        skus = asignaciones.get(fam["familia"], [])
+        if not skus:
+            continue
+        # Ventas 3m por SKU en ese local
+        pesos: list[float] = []
+        if tres_meses:
+            q = f"""
+                SELECT sku, SUM(unidades) AS u FROM venta_mensual
+                WHERE sku IN ({",".join("?" * len(skus))})
+                  AND local_codigo = ? AND aaaamm IN ({",".join("?" * len(tres_meses))})
+                GROUP BY sku;
+            """
+            ventas = {r["sku"]: r["u"] or 0.0 for r in conn.execute(
+                q, (*skus, fam["local_codigo"], *tres_meses)
+            )}
+            pesos = [float(ventas.get(s, 0.0)) for s in skus]
+        else:
+            pesos = [0.0] * len(skus)
+        minimo_total = int(float(fam["minimo"]) + 0.5)
+        reparto = _reparto_mayor_resto(minimo_total, pesos)
+        for s, m_sku in zip(skus, reparto):
+            if m_sku <= 0:
+                continue
+            out.append([s, fam["local_codigo"], m_sku, "", ""])
     return out
 
 
@@ -359,6 +511,11 @@ def armar(db_path: Path | None = None, override: dict[str, Any] | None = None) -
     override = override or {}
     conn = db.connect(db_path)
     try:
+        corte_override = override.get("Corte de stock")
+        try:
+            corte_override = int(float(corte_override)) if corte_override is not None else None
+        except (TypeError, ValueError):
+            corte_override = None
         return {
             "Configuracion":       _hoja_configuracion(conn, override),
             "Rubros":              _hoja_rubros(conn),
@@ -366,7 +523,7 @@ def armar(db_path: Path | None = None, override: dict[str, Any] | None = None) -
             "Cobertura":           _hoja_cobertura(conn),
             "Productos":           _hoja_productos(conn),
             "Stock":               _hoja_staging(conn, "Stock"),
-            "FMG":                 _hoja_fmg(conn),
+            "FMG":                 _hoja_fmg(conn, corte_override),
             "Pendientes":          _hoja_pendientes(conn),
             "Forecast":            _hoja_forecast(conn),
             "Lanzamientos":        _hoja_vacia("Lanzamientos"),
