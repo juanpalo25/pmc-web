@@ -44,13 +44,32 @@ Al terminar, `data/pmc.sqlite` tiene toda la configuración lista para la Fase 1
 
 Ver [`CLAUDE.md`](CLAUDE.md) §6.
 
+## Cómo usar
+
+### Correr el ingestor (línea de comandos)
+
+```powershell
+python -m pmc.ingest                         # procesa PMC/Entrada y PMC/Config/cambios
+python -m pmc.pipeline.correr_pmc            # corre el motor
+python -m scripts.paridad --libro referencia\kit\Modelo_PMC.xlsx    # valida paridad
+```
+
+### Abrir la app Streamlit
+
+```powershell
+streamlit run app\Inicio.py
+```
+
+Se abre en `http://localhost:8501`. Las pantallas de la izquierda (Cargas, Calidad…)
+reemplazan la edición manual del `Modelo_PMC.xlsx`.
+
 ## Fases
 
-0. Esqueleto + migración desde el kit actual (**en curso**).
-1. Paridad base: `armar_entrada.py` desde SQLite + `run_engine.js` → mismos resultados que el libro.
-2. Ingestor de exportes de OneDrive.
-3. App Streamlit local.
-4. Instalador para el jefe.
-5. Mejoras del motor (§4b).
+0. ✅ Esqueleto + migración desde el kit actual.
+1. ✅ Paridad base: `armar_entrada.py` desde SQLite → 12/12 bloques idénticos al libro.
+2. ✅ Ingestor de exportes + eventos de configuración compartidos entre equipos.
+3. 🚧 App Streamlit local (en curso).
+4. Instalador para los 3 equipos.
+5. Mejoras del motor (§4b de CLAUDE.md).
 
 Ver [`CHANGELOG.md`](CHANGELOG.md) para qué cambió en cada versión.
