@@ -323,3 +323,128 @@ def comparar_corridas(conn: sqlite3.Connection,
         "delta_unidades": b["unidades"] - a["unidades"],
         "delta_lineas": b["lineas"] - a["lineas"],
     }
+
+
+# ---------------------------------------------------------------------------
+# Página Resultados
+# ---------------------------------------------------------------------------
+
+
+def bloque_corrida(conn: sqlite3.Connection, corrida_id: int, bloque: str,
+                   limite: int | None = None) -> list[list[Any]]:
+    """Devuelve el bloque como lista de listas (ya deserializado desde JSON)."""
+    sql = (
+        "SELECT valores_json FROM resultado "
+        "WHERE corrida_id = ? AND bloque = ? ORDER BY orden"
+    )
+    if limite:
+        sql += f" LIMIT {int(limite)}"
+    sql += ";"
+    out: list[list[Any]] = []
+    for r in conn.execute(sql, (corrida_id, bloque)):
+        out.append(json.loads(r["valores_json"]))
+    return out
+
+
+def bloques_disponibles(conn: sqlite3.Connection, corrida_id: int) -> dict[str, int]:
+    """Nombre del bloque → cantidad de filas en la corrida."""
+    rows = conn.execute(
+        "SELECT bloque, COUNT(*) AS n FROM resultado WHERE corrida_id = ? GROUP BY bloque;",
+        (corrida_id,),
+    ).fetchall()
+    return {r["bloque"]: int(r["n"]) for r in rows}
+
+
+# ---------------------------------------------------------------------------
+# Página Familias FMG
+# ---------------------------------------------------------------------------
+
+
+def _tokenizar(txt: str) -> list[str]:
+    import re
+    if not txt:
+        return []
+    # Partimos por espacios y descartamos palabras muy cortas / genéricas
+    stop = {"DE", "LA", "EL", "LAS", "LOS", "Y", "A", "EN", "CON",
+            "DEL", "PARA", "POR", "SIN", "SOBRE"}
+    tokens = re.findall(r"[A-Za-zÁ-Úá-ú0-9]+", txt.upper())
+    return [t for t in tokens if len(t) >= 3 and t not in stop]
+
+
+def sugerir_sku_para_familia(conn: sqlite3.Connection, familia: str,
+                             descripcion: str = "",
+                             limite: int = 20) -> list[dict]:
+    """Devuelve candidatos SKU para una familia según marca + tokens de descripción.
+
+    Heurística:
+    1. Tokens de la descripción de la familia → busca productos con esos tokens en
+       `marca_codigo` (primero) y en `descripcion` (después).
+    2. Excluye SKU ya asignados a OTRA familia (ambiguo), permite los ya asignados a
+       esta misma familia (los mostramos en orden).
+    3. Ordena por score (marca match pesa 3, descripción match pesa 1).
+    """
+    tokens = _tokenizar(f"{familia} {descripcion}")
+    if not tokens:
+        return []
+    # Candidatos: productos activos
+    productos = conn.execute(
+        "SELECT sku, descripcion, rubro_codigo, proveedor_codigo, marca_codigo "
+        "FROM producto WHERE activo = 1;"
+    ).fetchall()
+    # SKU asignados a otras familias → excluimos
+    asignados_otros: set[str] = set()
+    asignados_esta: set[str] = set()
+    for r in conn.execute("SELECT familia, sku FROM fmg_familia_sku;"):
+        if r["familia"] == familia:
+            asignados_esta.add(r["sku"])
+        else:
+            asignados_otros.add(r["sku"])
+
+    out = []
+    for p in productos:
+        if p["sku"] in asignados_otros:
+            continue
+        marca = (p["marca_codigo"] or "").upper()
+        desc = (p["descripcion"] or "").upper()
+        score = 0
+        matched_tokens: list[str] = []
+        for tok in tokens:
+            if tok in marca:
+                score += 3
+                matched_tokens.append(tok)
+            elif tok in desc:
+                score += 1
+                matched_tokens.append(tok)
+        if score == 0:
+            continue
+        out.append({
+            "sku": p["sku"],
+            "descripcion": p["descripcion"],
+            "marca": p["marca_codigo"],
+            "proveedor": p["proveedor_codigo"],
+            "rubro": p["rubro_codigo"],
+            "score": score,
+            "tokens": ",".join(matched_tokens),
+            "ya_asignado": p["sku"] in asignados_esta,
+        })
+    out.sort(key=lambda x: (-x["score"], not x["ya_asignado"], x["sku"]))
+    return out[:limite]
+
+
+def familias_pendientes(conn: sqlite3.Connection) -> list[dict]:
+    """Todas las familias de la última versión, con cantidad de SKU asignados."""
+    row = conn.execute("SELECT MAX(version) AS v FROM fmg_familia;").fetchone()
+    if not row or row["v"] is None:
+        return []
+    version = int(row["v"])
+    rows = conn.execute(
+        """
+        SELECT ff.local_codigo, ff.familia, ff.minimo, ff.descripcion_generica,
+               (SELECT COUNT(*) FROM fmg_familia_sku s WHERE s.familia = ff.familia) AS sku_asignados
+        FROM fmg_familia ff
+        WHERE ff.version = ?
+        ORDER BY sku_asignados ASC, ff.local_codigo, ff.familia;
+        """,
+        (version,),
+    ).fetchall()
+    return [dict(r) for r in rows]

@@ -26,7 +26,17 @@ def correr(
     tmp_dir: Path | None = None,
     db_path: Path | None = None,
     guardar_db: bool = True,
+    meses_cobertura_total: float | None = None,
+    ignorar_confirmar: bool = False,
+    nota: str | None = None,
 ) -> dict:
+    """Pipeline end-to-end.
+
+    Overrides opcionales para escenarios:
+    - `meses_cobertura_total`: reemplaza meses de cobertura en TODOS los rubros.
+    - `ignorar_confirmar`: toggle "OC confirmar: contar" (emite todas como `No`).
+    - `nota`: queda en `corrida.nota` para identificar escenarios en la lista.
+    """
     db.migrar(db_path)
     tmp_dir = tmp_dir or (settings.root / "data" / "tmp")
     tmp_dir.mkdir(parents=True, exist_ok=True)
@@ -40,7 +50,11 @@ def correr(
         override["Corte de stock"] = corte
 
     print("1) Armando entrada desde SQLite...")
-    data = armar_entrada.armar(db_path, override)
+    data = armar_entrada.armar(
+        db_path, override,
+        meses_cobertura_total=meses_cobertura_total,
+        ignorar_confirmar=ignorar_confirmar,
+    )
     armar_entrada.escribir(input_path, data)
     sizes = {k: len(v) if isinstance(v, list) else 1 for k, v in data.items()}
     print(f"   {input_path} - {sum(v for v in sizes.values() if isinstance(v, int))} filas en total")
@@ -63,6 +77,15 @@ def correr(
     print("3) Guardando salida en SQLite...")
     corrida_id = guardar_salida.guardar(output_path, mes_pmc, corte, db_path)
     print(f"   corrida_id = {corrida_id}")
+
+    # Nota de escenario, si corresponde
+    if nota:
+        conn = db.connect(db_path)
+        try:
+            conn.execute("UPDATE corrida SET nota = ? WHERE id = ?;", (nota, corrida_id))
+            conn.commit()
+        finally:
+            conn.close()
 
     return {
         "input": input_path,

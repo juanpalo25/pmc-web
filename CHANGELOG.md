@@ -1,6 +1,30 @@
 # Changelog
 
-## [Unreleased] — Fase 2 (Ingestor y eventos)
+## [Unreleased] — Fase 3 (App Streamlit)
+
+### Agregado
+- `app/`: entry point `Inicio.py` + pages/ con 9 páginas (Cargas, Calidad,
+  Parámetros, Historial, Corridas, Resultados, Escenarios, Familias FMG, Export).
+- `pmc/app/consultas.py`: SQL reutilizable por las páginas (resumen de estado,
+  listado de cargas, chequeos de calidad, totales de corridas, sugerencias para
+  familias FMG).
+- `pmc/app/bloques.py`: catálogo de headers por bloque de salida del motor.
+- `pmc/params/eventos_writer.py`: helper para que la app genere eventos en
+  `PMC/Config/cambios/` y los aplique local al instante.
+- `pmc/export/excel.py`: export de una corrida a `.xlsx` con todas las hojas de
+  salida y una hoja Resumen.
+- `pmc/engine/armar_entrada.py`: overrides nuevos para escenarios
+  (`meses_cobertura_total`, `ignorar_confirmar`).
+- `pmc/pipeline/correr_pmc.py`: expone los overrides + nota de corrida.
+- Esquema 0008: `corrida.es_referencia`.
+
+### Tests
+114/114 verde. Smoke HTTP de las 9 páginas con Streamlit.
+
+### Doc
+`docs/testing_manual_fase3.md` con checklist por chunk (A, B, C).
+
+## Fase 2 (Ingestor y eventos)
 
 ### Agregado
 - `pmc/ingest/detectar.py`: regex con sufijo `vN`, 11 prefijos canónicos, dedupe por

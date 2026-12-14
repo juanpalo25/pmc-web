@@ -104,8 +104,13 @@ def _hoja_configuracion(conn: sqlite3.Connection, override: dict[str, Any]) -> l
     return out
 
 
-def _hoja_rubros(conn: sqlite3.Connection) -> list[list[Any]]:
-    """`[nombre_kit, meses_cobertura, emisiones_base, max_emisiones, top10_emision_extra_Si/No]`."""
+def _hoja_rubros(conn: sqlite3.Connection,
+                 meses_cobertura_total: float | None = None) -> list[list[Any]]:
+    """`[nombre_kit, meses_cobertura, emisiones_base, max_emisiones, top10_emision_extra_Si/No]`.
+
+    Si `meses_cobertura_total` está presente, reemplaza el `meses` de TODOS los rubros.
+    Se usa para escenarios "¿qué pasa si bajo la cobertura a N meses en todo?".
+    """
     rubros = conn.execute("SELECT codigo, nombre FROM rubro ORDER BY rowid;").fetchall()
     # pre-cargo los params por rubro
     params: dict[tuple[str, str], Any] = {}
@@ -117,7 +122,10 @@ def _hoja_rubros(conn: sqlite3.Connection) -> list[list[Any]]:
     for r in rubros:
         codigo = r["codigo"]
         nombre_kit = r["nombre"]
-        meses = params.get(("meses_cobertura", codigo), "")
+        if meses_cobertura_total is not None:
+            meses = meses_cobertura_total
+        else:
+            meses = params.get(("meses_cobertura", codigo), "")
         base = params.get(("emisiones_base", codigo), "")
         maxim = params.get(("max_emisiones", codigo), "")
         top10 = params.get(("top10_emision_extra", codigo), 0)
@@ -375,12 +383,14 @@ def _hoja_fmg(conn: sqlite3.Connection, corte_override: int | None = None) -> li
     return out
 
 
-def _hoja_pendientes(conn: sqlite3.Connection) -> list[list[Any]]:
+def _hoja_pendientes(conn: sqlite3.Connection,
+                     ignorar_confirmar: bool = False) -> list[list[Any]]:
     """`[OC, sku, fecha_emision, destino, ordered, received, fecha_dep, verified, vd,
          physical, eta, cerrada_Si/No, confirmar_Si/No]`.
 
-    Emite '' cuando el numérico es 0 o None para alinear con el Excel (donde las celdas
-    están vacías, no en cero). El motor trata ambos como 0 por `nonneg()`.
+    Emite '' cuando el numérico es 0 o None para alinear con el Excel.
+    Si `ignorar_confirmar` es True, todas las OC emiten `confirmar='No'` → el motor
+    las cuenta. Escenario para medir el impacto de las OC "a confirmar".
     """
     def num_o_vacio(x: Any) -> Any:
         if x is None or x == 0:
@@ -399,7 +409,7 @@ def _hoja_pendientes(conn: sqlite3.Connection) -> list[list[Any]]:
         # 0 OC, 1 SKU, 2 fecha emision, 3 destino, 4 ordered, 5 received, 6 fecha dep,
         # 7 verified, 8 vd, 9 physical, 10 eta reestimada, 11 cerrada Si/No, 12 confirmar Si/No
         cerrada = "Sí" if r["estado"] == "cerrada" else "No"
-        confirmar = _sino(r["confirmar"])
+        confirmar = "No" if ignorar_confirmar else _sino(r["confirmar"])
         verif = r["cantidad_verificada"]
         out.append([
             r["oc"],
@@ -507,7 +517,15 @@ def _hoja_historial(conn: sqlite3.Connection) -> list[list[Any]]:
 # ---------------------------------------------------------------------------
 
 
-def armar(db_path: Path | None = None, override: dict[str, Any] | None = None) -> dict[str, list]:
+def armar(db_path: Path | None = None, override: dict[str, Any] | None = None,
+          meses_cobertura_total: float | None = None,
+          ignorar_confirmar: bool = False) -> dict[str, list]:
+    """Arma el JSON de entrada para el motor.
+
+    - `override`: reemplaza claves de la hoja Configuracion (`Mes PMC`, `Corte de stock`, …).
+    - `meses_cobertura_total`: para escenarios, pisa el `meses` de TODOS los rubros.
+    - `ignorar_confirmar`: en Pendientes emite todas con `confirmar='No'` (el motor las cuenta).
+    """
     override = override or {}
     conn = db.connect(db_path)
     try:
@@ -518,13 +536,13 @@ def armar(db_path: Path | None = None, override: dict[str, Any] | None = None) -
             corte_override = None
         return {
             "Configuracion":       _hoja_configuracion(conn, override),
-            "Rubros":              _hoja_rubros(conn),
+            "Rubros":              _hoja_rubros(conn, meses_cobertura_total),
             "Proveedores":         _hoja_proveedores(conn),
             "Cobertura":           _hoja_cobertura(conn),
             "Productos":           _hoja_productos(conn),
             "Stock":               _hoja_staging(conn, "Stock"),
             "FMG":                 _hoja_fmg(conn, corte_override),
-            "Pendientes":          _hoja_pendientes(conn),
+            "Pendientes":          _hoja_pendientes(conn, ignorar_confirmar),
             "Forecast":            _hoja_forecast(conn),
             "Lanzamientos":        _hoja_vacia("Lanzamientos"),
             "Acciones":            _hoja_vacia("Acciones"),

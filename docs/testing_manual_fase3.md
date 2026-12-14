@@ -98,6 +98,43 @@ Se abre en `http://localhost:8501`.
 - [ ] Comparador de corridas muestra 3 métricas con delta en $, unidades y líneas.
 - [ ] Si elegís la misma corrida en A y B, muestra "elegí dos distintas".
 
+## Chunk C — Resultados, Escenarios, Familias FMG, Export
+
+### Resultados
+
+- [ ] Selector de corrida muestra el flag "⭐ ref" cuando la corrida es Referencia y la nota.
+- [ ] Métricas superiores: Líneas PMC, Monto $, Unidades.
+- [ ] Un tab por bloque con filas > 0 en la corrida.
+- [ ] Headers de cada tab son los del kit (ej. PMC = 13 columnas con "Proveedor", "Marca", …).
+- [ ] Filtros multiselect aparecen en columnas string con 2-20 valores únicos.
+- [ ] Download CSV por tab.
+
+### Escenarios
+
+- [ ] Toggle "Sobrescribir meses de cobertura" + input numérico que se habilita cuando lo marco.
+- [ ] Toggle "OC Confirmar: contar como no-confirmar".
+- [ ] Al correr, la corrida resultante queda guardada con la nota.
+- [ ] Si hay corridas Referencia, aparece el selector para comparar.
+- [ ] Después de correr, la sección "Comparación" muestra 3 métricas con delta vs la referencia elegida.
+- [ ] Si el motor falla, aparece `st.error` con el mensaje.
+
+### Familias FMG
+
+- [ ] La lista muestra familias ordenadas por "SKU asignados ASC" (primero las sin SKU).
+- [ ] Al seleccionar una familia, los candidatos salen con score y tokens.
+- [ ] Al confirmar la selección se crean eventos `fmg_familia_sku` alta (1 por SKU).
+- [ ] Botón "Quitar asignaciones" solo habilitado si hay asignaciones a quitar.
+- [ ] SKU asignados a OTRA familia **no** aparecen en los candidatos.
+
+### Export
+
+- [ ] Botón "Generar .xlsx" dispara el armado y habilita "Descargar".
+- [ ] El archivo descargado tiene:
+  - [ ] Hoja "Resumen" con los campos de `corrida`.
+  - [ ] Una hoja por bloque (PMC, AjustePMC, VentaMes, …). Los nombres pueden estar truncados a 31 chars.
+  - [ ] Primera fila de cada hoja = headers del kit.
+- [ ] Abrir en Excel: las columnas de fecha (serial Excel) salen como número; aplicar formato "Fecha" las muestra legibles.
+
 ## Issues conocidos
 
 - Al editar `.env` hay que reiniciar Streamlit (no re-lee automáticamente).

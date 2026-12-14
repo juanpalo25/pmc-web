@@ -68,7 +68,8 @@ reemplazan la edición manual del `Modelo_PMC.xlsx`.
 0. ✅ Esqueleto + migración desde el kit actual.
 1. ✅ Paridad base: `armar_entrada.py` desde SQLite → 12/12 bloques idénticos al libro.
 2. ✅ Ingestor de exportes + eventos de configuración compartidos entre equipos.
-3. 🚧 App Streamlit local (en curso).
+3. ✅ App Streamlit local: Cargas, Calidad, Parámetros, Historial, Corridas,
+   Resultados, Escenarios, Familias FMG, Export a Excel.
 4. Instalador para los 3 equipos.
 5. Mejoras del motor (§4b de CLAUDE.md).
 
