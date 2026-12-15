@@ -91,18 +91,18 @@
 - [ ] Confirmar con Administración la plantilla propuesta para `Presupuesto PMC`
   (hoy: `Mes (AAAA-MM) · Rubro · Monto a costo`).
 
-### Fase 4 — Instalador
-- [ ] `instalar.cmd`: script de instalación para un equipo limpio.
-  - [ ] Detectar e instalar Python 3.12+ con `winget` si no está.
-  - [ ] Detectar e instalar Node 20 LTS con `winget` si no está.
-  - [ ] Crear `.venv`, instalar `requirements.txt`, `npm install` en `pmc/engine/`.
-  - [ ] Preguntar la ruta de OneDrive/PMC y escribir el `.env`.
-  - [ ] Crear acceso directo "PMC" en el escritorio con un `.cmd` que lanza Streamlit.
-  - [ ] Primera apertura reconstruye la base desde `PMC/Entrada` + `Config/cambios`.
-- [ ] `actualizar.cmd`: `git pull` + migraciones nuevas.
-- [ ] `abrir_pmc.cmd`: lanza `streamlit run app\Inicio.py` sin que el usuario abra consola.
-- [ ] README para el jefe explicando qué hace cada icono.
-- [ ] Prueba de instalación en una PC limpia (compañero o jefe).
+### Fase 4 — Instalador ✅
+- [x] `abrir_pmc.cmd`: launcher que levanta la app sin abrir consola.
+- [x] `actualizar.cmd`: `git pull` + deps + migraciones.
+- [x] `instalar.cmd`: instalación completa (Python/Node vía winget si faltan,
+  `.venv`, deps con `--trusted-host`, `.env` interactivo con la ruta de OneDrive,
+  subcarpetas `Entrada/` y `Config/cambios/`, migraciones, rebuild opcional si
+  ya hay archivos en Entrada, shortcut en Desktop).
+- [x] `scripts/crear_shortcut.ps1`: crea el acceso directo "PMC" en el escritorio.
+- [x] `docs/instalacion_para_el_jefe.md` + PDF: guía paso a paso con lenguaje simple.
+- [x] Prueba verificada en entorno "limpio" (sin `.venv` ni `.env`): los 6 pasos
+  del instalador se ejecutan OK end-to-end.
+- [ ] Prueba real en la PC del compañero y del jefe cuando estén listos.
 
 ### Fase 5 — Mejoras del motor
 Por prioridad (ver §4b de `CLAUDE.md`):

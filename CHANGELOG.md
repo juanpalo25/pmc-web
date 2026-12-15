@@ -1,6 +1,29 @@
 # Changelog
 
-## [Unreleased] — Fase 3 (App Streamlit)
+## [Unreleased] — Fase 4 (Instalador)
+
+### Agregado
+- `instalar.cmd`: instalación completa en Windows. Detecta Python/Node (instala
+  con winget si faltan), crea `.venv`, instala dependencias con `--trusted-host`
+  para evitar problemas de certificado SSL, pide la ruta de la carpeta PMC,
+  escribe `.env`, crea subcarpetas Entrada/ y Config/cambios/, aplica migraciones,
+  ofrece rebuild si ya hay archivos, y crea el acceso directo "PMC" en el escritorio.
+- `abrir_pmc.cmd`: launcher simple. Prioriza el Python del `.venv` y cae al del
+  sistema si no existe. Usa `python -m streamlit` para evitar el problema del
+  `.exe` bloqueado por antivirus corporativo.
+- `actualizar.cmd`: `git pull` + deps + migraciones + mensaje de ok.
+- `scripts/crear_shortcut.ps1`: crea el shortcut en el Desktop con ícono.
+- `docs/instalacion_para_el_jefe.md` + PDF: guía paso a paso con lenguaje simple
+  para los 3 usuarios (Juan, compañero y jefe).
+- `docs/estado_proyecto.md`: checklist de lo hecho y pendiente, incluyendo
+  la sincronización automática de OneDrive como pendiente bloqueante.
+
+### Validado
+Instalador corrido end-to-end desde PowerShell con pipe por stdin para la ruta.
+Los 6 pasos ejecutaron OK; `.venv` quedó funcional; shortcut creado; `.env` apuntando
+a la ruta correcta. La prueba real en PC limpia la hacen Juan y el compañero.
+
+## Fase 3 (App Streamlit)
 
 ### Agregado
 - `app/`: entry point `Inicio.py` + pages/ con 9 páginas (Cargas, Calidad,

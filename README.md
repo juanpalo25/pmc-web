@@ -70,7 +70,7 @@ reemplazan la edición manual del `Modelo_PMC.xlsx`.
 2. ✅ Ingestor de exportes + eventos de configuración compartidos entre equipos.
 3. ✅ App Streamlit local: Cargas, Calidad, Parámetros, Historial, Corridas,
    Resultados, Escenarios, Familias FMG, Export a Excel.
-4. Instalador para los 3 equipos.
+4. ✅ Instalador: `instalar.cmd`, `actualizar.cmd`, `abrir_pmc.cmd`, shortcut en Desktop.
 5. Mejoras del motor (§4b de CLAUDE.md).
 
 Ver [`CHANGELOG.md`](CHANGELOG.md) para qué cambió en cada versión.
