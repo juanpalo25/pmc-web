@@ -5,3 +5,5 @@ pydantic>=2.6
 pandas>=2.2
 streamlit>=1.37
 pytest>=8.0
+markdown>=3.5
+xhtml2pdf>=0.2.11

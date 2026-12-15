@@ -29,6 +29,8 @@ from pmc.ingest import eventos
 
 ACCIONES_VALIDAS = {"alta", "baja", "modificacion"}
 
+_SIN_CAMBIOS_DIR = object()  # sentinel para "usar settings.cambios"
+
 
 @dataclass
 class ResultadoEscritura:
@@ -63,7 +65,7 @@ def escribir_evento(
     clave: dict[str, Any],
     valores: dict[str, Any] | None = None,
     usuario: str | None = None,
-    cambios_dir: Path | None = None,
+    cambios_dir: Path | None | object = _SIN_CAMBIOS_DIR,
     db_path: Path | None = None,
 ) -> ResultadoEscritura:
     """Persiste el evento y lo aplica localmente.
@@ -72,6 +74,10 @@ def escribir_evento(
     - `accion`: `'alta'`, `'baja'`, `'modificacion'`.
     - `clave`: dict con los campos clave (según tabla).
     - `valores`: dict con los campos editables. `None` para `baja`.
+    - `cambios_dir`:
+        * omitido (default) → usa `settings.cambios` (producción).
+        * `Path` → escribe en esa carpeta (tests).
+        * `None` → no persiste a disco, solo aplica localmente.
     """
     if accion not in ACCIONES_VALIDAS:
         return ResultadoEscritura(
@@ -85,7 +91,8 @@ def escribir_evento(
         )
 
     usuario = usuario or _usuario()
-    cambios_dir = cambios_dir if cambios_dir is not None else settings.cambios
+    if cambios_dir is _SIN_CAMBIOS_DIR:
+        cambios_dir = settings.cambios
     ahora = dt.datetime.now(dt.timezone.utc)
     payload = {
         "tabla": tabla,

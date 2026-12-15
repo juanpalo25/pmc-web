@@ -65,7 +65,8 @@
 - [x] `docs/GUIA_NOMBRES_ARCHIVOS.md`: formato de nombre esperado para los subir.
 - [x] `docs/DEFINICIONES_14-12.md`: decisiones del 14/12 (operación con 3 usuarios, OC no informada, hábiles, familias, nuevos archivos).
 - [x] `docs/testing_manual_fase3.md`: checklist de prueba manual de la app.
-- [x] `docs/guia_uso_app.md`: guía para el jefe (este chunk).
+- [x] `docs/guia_uso_app.md` + `docs/guia_uso_app.pdf`: guía para el jefe
+  (regenerable con `python -m scripts.generar_pdf_guia`).
 
 ---
 
