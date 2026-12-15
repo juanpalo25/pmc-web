@@ -72,17 +72,15 @@
 
 ## Qué está pendiente
 
-### Cosas sobre OneDrive / SharePoint (bloqueante para operar con los 3 equipos)
-- [ ] **Sincronización automática de `PMC/` del SharePoint** en los 3 equipos.
-  Hoy Juan tiene configurada una carpeta local en su OneDrive personal; falta que:
-  - [ ] Juan logre "Sincronizar" o "Agregar acceso directo" la carpeta compartida
-    desde el SharePoint (bloqueado por no encontrar el botón; puede ser una
-    política corporativa).
-  - [ ] Lo mismo en la PC del jefe y del compañero.
-  - [ ] Una vez sincronizada, cada `.env` apunta a esa ruta (en lugar de la local actual).
-  - [ ] Verificar que los `.json` que escriba la app en `Config/cambios/` suben a OneDrive sin error.
-- [ ] **Plan B si sync no funciona**: crear carpeta compartida de OneDrive común
-  (controlada por Juan) o seguir con copia manual de archivos entre equipos.
+### Cosas sobre OneDrive / SharePoint
+- [x] **Carpeta `PMC/` compartida sincronizada** en la PC de Juan (15/12/26).
+  Ruta local: `C:\Users\dp887\OneDrive - Corporacion America SA\PMC`.
+  Subcarpetas `Entrada/` y `Config/cambios/` creadas, prueba de escritura/lectura
+  de eventos verificada.
+- [ ] Repetir el sync en la PC del **compañero**.
+- [ ] Repetir el sync en la PC del **jefe**.
+- [ ] Verificar que los eventos (`.json` en `Config/cambios/`) que escribe cada PC
+  se sincronizan al resto sin conflictos.
 
 ### Archivos sin muestra todavía
 - [ ] **`Plazos de Pago Proveedores`**: Juan tiene el histórico, falta pasarlo a Excel

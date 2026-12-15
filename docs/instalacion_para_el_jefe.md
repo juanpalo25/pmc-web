@@ -21,11 +21,13 @@ Para que aparezca en tu computadora como una carpeta común:
    depende de la versión).
 3. Esperá 1 o 2 minutos. OneDrive va a bajar la estructura de carpetas.
 4. Abrí el Explorador de archivos (tecla Windows + E). En la barra izquierda
-   te tiene que aparecer **OneDrive - Shop Gallery** (o similar) con una
+   te tiene que aparecer **OneDrive - Corporacion America SA** con una
    subcarpeta **PMC** adentro.
-5. Anotá esa ruta. Algo así como:
-   - `C:\Users\tu-usuario\OneDrive - Shop Gallery\PMC`
-   - o `C:\Users\tu-usuario\OneDrive\PMC`
+5. Anotá esa ruta. En los equipos de Juan es:
+
+   `C:\Users\tu-usuario\OneDrive - Corporacion America SA\PMC`
+
+   Reemplazá `tu-usuario` por tu nombre de usuario de Windows.
 
 Vas a necesitar esa ruta en el paso 4.
 
