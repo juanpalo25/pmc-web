@@ -17,8 +17,8 @@ Subí los archivos a la carpeta compartida **PMC/Entrada** de OneDrive. La app r
 
 | Tipo exacto | Qué es | Cada cuánto | Ejemplo de nombre |
 |---|---|---|---|
-| `Bod - Stock por estado de deposito PMC` | Stock por ubicación, todos los estados | Semanal | `Bod - Stock por estado de deposito PMC 2026-12-14.xls` |
-| `Stock PMC` | Stock disponible por ubicación (control) | Semanal | `Stock PMC 2026-12-14.xls` |
+| `Bod - Stock por estado de deposito PMC` | Stock por ubicación, todos los estados (**fuente del motor**) | Semanal | `Bod - Stock por estado de deposito PMC 2026-12-14.xls` |
+| `Stock PMC` *(opcional)* | Stock disponible por ubicación. Se usa solo para comparar contra Bod en Calidad; si no lo subís, nada falla. | Semanal | `Stock PMC 2026-12-14.xls` |
 | `Emitidos vs Entregado PMC` | OC emitidas de los últimos 2 meses (por fecha de emisión) | Semanal | `Emitidos vs Entregado PMC 2026-12-14.xls` |
 | `Ventas PMC` | Ventas mensuales por SKU y local (13 meses) | Semanal | `Ventas PMC 2026-12-14.xlsx` |
 | `Facturacion_y_unidades por local y rubro` | Forecast de venta (presupuesto) | Cuando cambia | `Facturacion_y_unidades por local y rubro 2026-12-14.xlsx` |

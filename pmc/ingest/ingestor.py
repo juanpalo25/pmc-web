@@ -84,10 +84,22 @@ class ResumenIngest:
 
 
 def _abrir_carga(conn: sqlite3.Connection, tarea: detectar_mod.Tarea) -> int:
+    # UPSERT: si ya existe una fila con el mismo (hash, tipo) en estado 'error'
+    # (intento previo fallido), la reutilizamos. El detector ya descartó los hashes
+    # cargados con éxito (ok/parcial/ignorado), así que acá solo entran los nuevos
+    # o los que antes fallaron.
     cur = conn.execute(
         """
         INSERT INTO carga (tipo, archivo, hash_sha256, fecha_corte, estado, mensaje)
         VALUES (?, ?, ?, ?, 'parcial', NULL)
+        ON CONFLICT(hash_sha256, tipo) DO UPDATE SET
+            archivo = excluded.archivo,
+            fecha_corte = excluded.fecha_corte,
+            estado = 'parcial',
+            mensaje = NULL,
+            filas_ok = 0,
+            filas_rechazo = 0,
+            ts_ejecucion = datetime('now')
         RETURNING id;
         """,
         (tarea.tipo, str(tarea.path), tarea.hash_sha256,

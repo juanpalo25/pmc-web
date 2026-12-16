@@ -101,6 +101,32 @@ def test_ingestor_registra_error_si_lector_rechaza(db_vacia: Path, tmp_path: Pat
         conn.close()
 
 
+def test_ingestor_reintenta_tras_error(db_vacia: Path, tmp_path: Path):
+    """Un archivo que falló (estado='error') debe poder reintentarse si llega la misma
+    muestra (o un v2 con idéntico contenido). Antes chocaba con UNIQUE(hash, tipo)."""
+    entrada = tmp_path / "entrada"
+    entrada.mkdir()
+    archivo = entrada / "Stock PMC 2026-12-02.xls"
+    archivo.write_bytes(b"not an xls")
+    r1 = ingestor.actualizar(entrada=entrada, db_path=db_vacia)
+    assert r1.procesados and r1.procesados[0].estado == "error"
+
+    # Nuevo intento con el mismo contenido: no debe romper por UNIQUE; debe reutilizar
+    # la fila existente y volver a reportar 'error'. Simula el caso real donde el
+    # usuario sube "… v2.xls" con idéntico contenido.
+    r2 = ingestor.actualizar(entrada=entrada, db_path=db_vacia)
+    assert len(r2.procesados) == 1
+    assert r2.procesados[0].estado == "error"
+    assert "UNIQUE" not in (r2.procesados[0].motivo or "")
+
+    conn = db.connect(db_vacia)
+    try:
+        n = conn.execute("SELECT COUNT(*) FROM carga WHERE tipo='stock_pmc';").fetchone()[0]
+        assert n == 1  # UPSERT: una sola fila, no duplicada.
+    finally:
+        conn.close()
+
+
 def test_ingestor_aplica_eventos_de_cambios(db_vacia: Path, tmp_path: Path):
     cambios = tmp_path / "cambios"
     cambios.mkdir()

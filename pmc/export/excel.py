@@ -4,9 +4,10 @@ Formato similar al kit: cada hoja de salida tiene encabezados con los nombres de
 columnas en español (ver `pmc.app.bloques.BLOQUES`). Los datos arrancan en la
 fila 2 (fila 1 = header).
 
-Las fechas que vienen como serial Excel se dejan como número (Excel lo interpreta
-cuando se les aplica formato `fecha`). Para Fase 3 no aplicamos formatos custom —
-el usuario puede darles formato manualmente si quiere.
+El estilo (colores, autofiltros, zebra, formato numérico según nombre de
+columna) está en `pmc.export.estilo`. Las fechas que vienen como serial Excel
+quedan como número; el formato DD/MM/AAAA se aplica a las columnas cuyo header
+contiene "Fecha".
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from typing import BinaryIO
 from openpyxl import Workbook
 
 from pmc.app.bloques import BLOQUES, ORDEN_BLOQUES
+from pmc.export import estilo
 
 
 def _escribir_bloque(wb: Workbook, nombre: str, headers: list[str],
@@ -29,6 +31,7 @@ def _escribir_bloque(wb: Workbook, nombre: str, headers: list[str],
         # Aseguramos ancho = len(headers); openpyxl acepta celdas None.
         valores = list(fila) + [None] * max(0, len(headers) - len(fila))
         ws.append(valores[:len(headers)])
+    estilo.aplicar_estilo_hoja(ws, headers, len(filas))
 
 
 def exportar_corrida(conn: sqlite3.Connection, corrida_id: int,
@@ -51,6 +54,7 @@ def exportar_corrida(conn: sqlite3.Connection, corrida_id: int,
     ws.append(["Campo", "Valor"])
     for campo, valor in dict(meta).items():
         ws.append([campo, valor])
+    estilo.aplicar_estilo_resumen(ws)
 
     # Bloques en orden
     for bloque in ORDEN_BLOQUES:

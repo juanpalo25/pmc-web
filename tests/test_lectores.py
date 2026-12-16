@@ -48,11 +48,27 @@ def test_ventas_contra_muestra():
     from pmc.ingest.lectores import ventas
     r = ventas.leer(_require("Ventas PMC.xlsx"), CORTE)
     assert r.tipo == "ventas"
+    assert r.resumen["formato"] == "historico"
     assert len(r.filas) > 100_000
     assert len(r.resumen["meses"]) == 13
     # Mes parcial = diciembre 2026
     parcial = [f for f in r.filas if f["es_mes_parcial"]]
     assert all(f["aaaamm"] == 202612 for f in parcial)
+
+
+def test_ventas_semanal_contra_muestra():
+    from pmc.ingest.lectores import ventas
+    r = ventas.leer(_require("Ventas PMC semanal.xls"), CORTE)
+    assert r.tipo == "ventas"
+    assert r.resumen["formato"] == "semanal"
+    assert r.resumen["meses"] == [202612]
+    assert r.resumen["mes_parcial"] == 202612
+    assert all(f["es_mes_parcial"] == 1 and f["aaaamm"] == 202612 for f in r.filas)
+    # Totales contra la fila "Suma" del archivo (75.235 u / 2.981.285.982,93).
+    tot_u = sum(f["unidades"] for f in r.filas)
+    tot_v = sum(f["facturacion"] for f in r.filas)
+    assert abs(tot_u - 75_235) < 1
+    assert abs(tot_v - 2_981_285_982.93) < 1
 
 
 def test_emitidos_contra_muestra_y_no_filas_resumen():

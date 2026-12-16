@@ -3,6 +3,34 @@
 ## [Unreleased] — Fase 4 (Instalador)
 
 ### Agregado
+- **Lector de `Ventas PMC` con soporte del formato semanal (13 cols).** Detecta
+  automáticamente si el archivo es el histórico original (33 cols, 13 meses) o
+  la actualización semanal del sistema (fila 0 con filtros `<Todo>`, encabezado
+  de AAAAMM en fila 3 cols 11-12, metadata en 11 columnas). Ambos conviven: la
+  semilla inicial sigue funcionando y el upsert semanal pisa el mes en curso.
+- **Estilo para el export .xlsx** (`pmc/export/estilo.py`): header azul `#1F4E78`
+  con texto blanco, freeze panes, autofilter, zebra en filas impares, formato
+  numérico automático según el nombre de columna (moneda, entero, fecha,
+  decimal), wrap en "Detalle" de Alertas. Resumen con fechas formateadas y
+  campos en negrita.
+- Muestra `referencia/muestras/Ventas PMC semanal.xls` para fijar el formato
+  semanal en tests.
+
+### Corregido
+- **Reintento de cargas que fallaron** (`UNIQUE constraint failed: carga.hash_sha256, carga.tipo`).
+  `_abrir_carga` ahora hace UPSERT sobre `(hash, tipo)`: si existe una fila en
+  estado `error` de un intento previo, la reutiliza en vez de romper. Resuelve el
+  caso del usuario que subía un `v2` con contenido idéntico después de arreglar
+  el lector.
+
+### Documentado
+- `docs/GUIA_NOMBRES_ARCHIVOS.md`: `Stock PMC` marcado como *(opcional)*. La
+  fuente real del motor es `Bod - Stock por estado de deposito PMC`.
+- `CLAUDE.md` compactado de 40.988 → 37.287 caracteres sin perder lógica del
+  proyecto. §9 recortado (duplicaba §3/§3.3), §3.5 sin snapshot del 02/12, §6
+  con la estructura del repo en lista en vez de árbol ASCII.
+
+### Agregado
 - `instalar.cmd`: instalación completa en Windows. Detecta Python/Node (instala
   con winget si faltan), crea `.venv`, instala dependencias con `--trusted-host`
   para evitar problemas de certificado SSL, pide la ruta de la carpeta PMC,

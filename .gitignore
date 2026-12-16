@@ -48,3 +48,6 @@ desktop.ini
 .idea/
 *.swp
 *~
+
+# Herramientas locales (hooks / config de Claude Code por equipo)
+.claude/

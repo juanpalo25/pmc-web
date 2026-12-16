@@ -159,6 +159,44 @@ def test_exportar_corrida_genera_xlsx_con_hojas(db_con_corrida):
         wb.close()
 
 
+def test_exportar_corrida_tiene_estilo(db_con_corrida):
+    """Verifica que el .xlsx trae freeze panes, autofilter, header estilado y
+    formato numérico en columnas de moneda / fecha."""
+    from openpyxl import load_workbook
+    import io
+    conn = db.connect(db_con_corrida)
+    try:
+        corrida_id = conn.execute("SELECT id FROM corrida;").fetchone()["id"]
+        blob = excel_export.exportar_corrida(conn, int(corrida_id))
+    finally:
+        conn.close()
+
+    wb = load_workbook(io.BytesIO(blob))
+    try:
+        ws = wb["PMC"]
+        # Freeze panes activo
+        assert ws.freeze_panes == "A2"
+        # AutoFilter cubre todo el rango
+        assert ws.auto_filter.ref is not None
+        # Header estilado: negrita + fill no vacío
+        h = ws.cell(row=1, column=1)
+        assert h.font.bold is True
+        assert h.fill.fgColor.rgb and h.fill.fgColor.rgb.upper().endswith("1F4E78")
+        # Formato moneda en "Monto a costo" (col 3 del bloque PMC)
+        headers_pmc = [c.value for c in ws[1]]
+        col_monto = headers_pmc.index("Monto a costo") + 1
+        assert '"$"' in ws.cell(row=2, column=col_monto).number_format
+        # Formato fecha en "Emisión estimada"
+        col_fecha = headers_pmc.index("Emisión estimada") + 1
+        assert "DD" in ws.cell(row=2, column=col_fecha).number_format.upper()
+
+        # Hoja Resumen también tiene header estilado
+        ws_r = wb["Resumen"]
+        assert ws_r.cell(row=1, column=1).font.bold is True
+    finally:
+        wb.close()
+
+
 def test_exportar_corrida_inexistente(tmp_path):
     path = tmp_path / "pmc.sqlite"
     db.migrar(path)

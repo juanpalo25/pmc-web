@@ -152,33 +152,13 @@ Cada carga se registra en `carga` (archivo, hash, tipo, fecha_corte, version). S
 
 
 ### 3.5 Kit actual del jefe (referencia, NO replicar tal cual)
-Carpeta `Kit_PMC_Actualizable_Controles`: `Modelo_PMC.xlsx` (33 hojas), `Actualizar_PMC.cmd` → `Actualizar_PMC.ps1` (abre Excel por COM, lee las hojas de entrada desde la fila 7, arma un JSON) → `Calculo_PMC.js` (motor JScript, ~660 líneas, corre con cscript) → escribe 16 hojas de salida. `Historico_PMC.csv`: Mes (serial Excel), Local, SKU, Unidades, Facturación. Son 150.600 filas, dic-25 a nov-26 (12 meses), 23.145 SKU.
+Carpeta `Kit_PMC_Actualizable_Controles`: `Modelo_PMC.xlsx` (33 hojas), `Actualizar_PMC.cmd` → `Actualizar_PMC.ps1` (abre Excel por COM, lee hojas de entrada desde la fila 7, arma un JSON) → `Calculo_PMC.js` (motor JScript, ~660 líneas, corre con cscript) → escribe 16 hojas de salida. `Historico_PMC.csv`: Mes (serial Excel), Local, SKU, Unidades, Facturación. 150.600 filas, dic-25 a nov-26, 23.145 SKU.
 
-**Equivalencia entre hojas de entrada y la nueva fuente:**
-| Hoja Excel | Nueva fuente |
-|---|---|
-| Configuracion (Mes PMC, Corte, Inicio transición, días, tolerancias, umbrales) | `param` + selector de mes y corte en la app |
-| Rubros (meses por defecto, emisiones base/máx, excepción Top 10) | `param` por rubro |
-| Cobertura (meses por rubro × proveedor) | `param` nivel proveedor |
-| Proveedores (días de entrega, días de verificación, plazo y forma de pago) | KPI Lead Time (archivo 7) + Buffer (archivo 8) + override en la app + `param_proveedor_cond` |
-| Productos (SKU, rubro, proveedor, marca, modalidad, activo, costo, fecha alta, peso SKU nuevo) | Armado desde Stock PMC ∪ Emitidos ∪ Ventas (ver §3) + `peso_sku_nuevo` editable |
-| Stock | `Stock PMC.xls` (archivo 1) |
-| Pendientes (13 col.) | `Emitidos vs Entregado` (archivo 3, abiertas) + `param_oc_ajuste` en la app (fecha reestimada, "confirmar", cerrada) |
-| OCEmitidas | `Emitidos vs Entregado` (emitidas en el mes, compra) |
-| Forecast (base, ajustes absolutos o de share, apertura compra/consigna) | `forecast` + `forecast_ajuste`. **Sin apertura por modalidad** |
-| VentasMes | `Ventas PMC.xlsx` (último mes parcial, por local × rubro) |
-| Historial (CSV) | `Ventas PMC.xlsx` → `ventas_mensual_hist` (acumulada) + `Historico_PMC.csv` inicial |
-| FMG / Esenciales (SKU, local, mínimo, desde, hasta) | `FMG.xlsx` (archivo 6) + mínimo en la app / `param_esenciales` |
-| Lanzamientos / Acciones / PagoEspecial / MarcasSinReposicion / Presupuesto | Tablas editables desde la app |
-
-**Estado de la corrida actual (mes PMC ene-27, corte 02/12/26, transición desde 17/12):**
-- 474 líneas de PMC (262 del mes + 212 de transición).
-- 5.281 alertas. Las principales: 2.103 "emisión requerida antes del inicio del tramo", 1.792 OC pendientes sin fecha, 1.164 desajustes entre unidades y $, 189 forecast sin conciliar.
-- **FMG: 469 SKU × local, todos sin mínimo** → la parte FMG hoy no calcula compras.
-- **Pendientes: 1.792 de 2.985 líneas marcadas "Confirmar antes de contar" sin fecha** → no cuentan como cobertura (riesgo de sobrecompra). Además, 376 líneas no encuentran el SKU o el destino.
-- Productos: 12.483 de 25.589 SKU sin costo → "Sin clasificar", no se pueden pedir.
-- Proveedores: 125 de 269 con plazo propio. El resto usa 8 días.
-- Vacías: Presupuesto, OCEmitidas, VentasMes, Esenciales, Lanzamientos, Acciones, Cobertura y PagoEspecial. MarcasSinReposicion tiene 387 marcas, todas en "No".
+**Equivalencia hoja Excel → nueva fuente** (resumen; los detalles ya están en §3 y §3.3):
+- Configuracion, Rubros, Cobertura, MarcasSinReposicion, Esenciales, Lanzamientos, Acciones, PagoEspecial, Presupuesto, forecast_ajuste → `param*` y tablas editables en la app (§3, bloque "Hojas que NO vienen de archivos").
+- Proveedores → KPI Lead Time + KPI Buffer + override en app → `param_proveedor_cond`.
+- Productos → derivado de Stock ∪ Emitidos ∪ Ventas (§3).
+- Stock → `Bod - Stock por estado` (fuente elegida) · Pendientes y OCEmitidas → `Emitidos vs Entregado` · Forecast → `Facturacion_y_unidades …` **sin apertura por modalidad** · VentasMes y Historial → `Ventas PMC` + `Historico_PMC.csv` inicial · FMG → `FMG.xlsx` + `Niveles FMG`.
 
 ## 4. Lógica del motor actual (extraída de `Calculo_PMC.js`)
 
@@ -311,33 +291,14 @@ Streamlit (http://localhost:8501): Resumen · Calendario OC · Parámetros · Es
 3. Primera apertura: reconstruye la base desde `Procesados` y corre el PMC.
 4. Actualizar la versión: `actualizar.cmd` (`git pull` + dependencias + migraciones).
 
-**Estructura del repo:**
-```
-pmc-web/
-├─ CLAUDE.md  README.md  CHANGELOG.md  requirements.txt  .env.example  .gitignore
-├─ instalar.cmd  actualizar.cmd  abrir_pmc.cmd  (Fase 4)
-├─ docs/  GUIA_NOMBRES_ARCHIVOS.md  DEFINICIONES_14-12.md  reglas.md
-├─ pmc/
-│  ├─ config.py  db.py (SQLite + migraciones)  schema/*.sql
-│  ├─ ingest/   detectar.py (regex, versiones, dedupe por hash+tipo)
-│  │           validar.py (shape por tipo)
-│  │           lectores/{stock_bod,stock_pmc,emitidos,ventas,forecast,fmg,niveles_fmg,
-│  │                     kpi_lead_time,kpi_buffer,presupuesto,plazos_pago}.py
-│  │           cargar.py (upsert por tipo según §3.3)
-│  │           ingestor.py (orquesta: detectar → validar → cargar)
-│  │           eventos.py (aplica PMC/Config/cambios/ a la base)
-│  │           rebuild.py (reconstruye desde Entrada + cambios)
-│  ├─ engine/  Calculo_PMC.js (copia versionada del kit)  run_engine.js
-│  │          armar_entrada.py (convierte hábiles→corridos, reparte mínimos de familia X)
-│  │          guardar_salida.py
-│  ├─ params/  lectura jerárquica + escritura con evento en Config/cambios/
-│  ├─ pipeline/  correr_pmc.py
-│  └─ export/  excel.py (Fase 3)
-├─ app/  Inicio.py  pages/…   (Fase 3)
-├─ migracion/  importar_modelo_actual.py  semilla_paridad.py
-├─ scripts/  paridad.py  verificar_migracion.py
-└─ tests/   (fixtures pequeños y anonimizados; nunca datos reales en el repo)
-```
+**Estructura del repo (resumen):**
+- Raíz: `CLAUDE.md`, `README.md`, `CHANGELOG.md`, `requirements.txt`, `.env.example`, `.gitignore`, `instalar.cmd`, `actualizar.cmd`, `abrir_pmc.cmd` (Fase 4).
+- `docs/`: `GUIA_NOMBRES_ARCHIVOS.md`, `DEFINICIONES_14-12.md`, `reglas.md`.
+- `pmc/config.py`, `pmc/db.py` (SQLite + migraciones), `pmc/schema/*.sql`.
+- `pmc/ingest/`: `detectar.py` (regex, versiones, dedupe), `validar.py`, `lectores/{stock_bod,stock_pmc,emitidos,ventas,forecast,fmg,niveles_fmg,kpi_lead_time,kpi_buffer,presupuesto,plazos_pago}.py`, `cargar.py` (upsert §3.3), `ingestor.py`, `eventos.py` (aplica `PMC/Config/cambios/`), `rebuild.py`.
+- `pmc/engine/`: `Calculo_PMC.js` (copia versionada), `run_engine.js`, `armar_entrada.py` (hábiles→corridos, reparto familias X), `guardar_salida.py`.
+- `pmc/params/` (jerárquico + eventos), `pmc/pipeline/correr_pmc.py`, `pmc/export/excel.py`.
+- `app/` (Streamlit, Fase 3), `migracion/`, `scripts/paridad.py`, `tests/` (fixtures pequeños anonimizados).
 
 **GitHub:** repo **privado**. Sin datos ni `.env`. Releases con tag (`v0.1`, …) y `CHANGELOG.md` para que el jefe sepa qué cambió.
 
@@ -365,30 +326,10 @@ pmc-web/
 - No commitear datos reales.
 
 ---
-## 9. Pendientes para completar
+## 9. Pendientes por confirmar
 
-**Decisiones tomadas (11/12/26 y 14/12/26):**
-- SharePoint de Juan como carpeta compartida; cada usuario la sincroniza con "Agregar acceso directo a Mis archivos".
-- Archivos sueltos con `<Tipo exacto> AAAA-MM-DD[ vN].(xls|xlsx)`. Última versión gana por fecha.
-- Nadie mueve ni borra en `PMC/Entrada`. Rechazos solo en la app de cada PC.
-- Actualización semanal + a demanda.
-- Acumulación en la base. OC con ventana de 2 meses **por fecha de emisión** → regla "no informada".
-- Stock = el exporte con más stock (Bod por estado).
-- Ventas = `Ventas PMC.xlsx`.
-- Se excluyen Regionales, Sin Valor Comercial y Servicio.
-- Se instala en los 3 equipos vía GitHub.
-- H = fecha de emisión · I = fecha de verificación (col. I solo válida si cant. verificada > 0).
-- Cobertura solo a nivel compañía (regla C2, sugerencia por local postergada).
-- Plazos en días hábiles (C3). El motor sigue en corridos hasta la Fase 5, punto 3.
-- Tope lo informa Administración (archivo `Presupuesto PMC` o alta en la app).
-- Despacho: AEP 2 corridos, Interior 7 corridos (C6).
-- Mínimos FMG los informa Sole (archivo `Niveles FMG`, pendiente de muestra).
-- Familias X: `fmg_familia` + `fmg_familia_sku`, reparto por venta 3m al armar entrada (C7).
-- 3 usuarios (Juan, compañero, jefe); usuario = `os.getlogin()`, sin login.
-- Parámetros y listas vía eventos append-only en `PMC/Config/cambios/`. Sin `parametros.json`.
-- Corridas: sin flujo de aprobación. Cada corrida se guarda y se puede marcar "Referencia".
+(Las decisiones tomadas el 11/12 y 14/12 ya están incorporadas en §3, §3.3, §4b y §6.)
 
-**Por confirmar:**
 1. **Muestra de `Plazos de Pago Proveedores`** (Juan): necesaria para cerrar el lector. Mientras tanto, interfaz lista con `TODO(columnas)`.
 2. **Muestra de `Niveles FMG`** (Sole): idem.
 3. **Plantilla `Presupuesto PMC`**: propuesta `Mes (AAAA-MM) · Rubro · Monto a costo`; a confirmar con Administración.
