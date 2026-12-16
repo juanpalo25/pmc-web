@@ -228,7 +228,7 @@ Resolución: **SKU > marca > proveedor > rubro > total**. Todo cambio queda en `
 
 | Clave | Default | Nota |
 |---|---|---|
-| `meses_cobertura` | 2 | **Meses de Stock**, la variable principal del jefe |
+| `meses_cobertura` | Comestibles 1.5 · Cosmetica 4 · resto 3 | **Meses de Stock**, la variable principal del jefe. Default por rubro (16/12/26). Antes era 2 en todos; los cambios se replicaron por evento. |
 | `ventana_mix_meses` | 12 | Histórico para el mix SKU |
 | `ajuste_forecast_pct` | 0 | Por rubro, proveedor o marca |
 | `lead_time_fuente` | `proveedor>rubro>default` | |

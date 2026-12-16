@@ -29,6 +29,10 @@
 - `CLAUDE.md` compactado de 40.988 → 37.287 caracteres sin perder lógica del
   proyecto. §9 recortado (duplicaba §3/§3.3), §3.5 sin snapshot del 02/12, §6
   con la estructura del repo en lista en vez de árbol ASCII.
+- **Nuevo default de `meses_cobertura` por rubro (16/12/26):** Comestibles 1.5,
+  Cosmetica 4, resto 3. Antes era 2 en todos. Los cambios se persistieron como
+  11 eventos en `PMC/Config/cambios/`, así que se replican a las 3 PCs al abrir
+  la app. CLAUDE.md §5 actualizado.
 
 ### Agregado
 - `instalar.cmd`: instalación completa en Windows. Detecta Python/Node (instala
